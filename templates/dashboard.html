@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="layout">
+  <aside class="sidebar">
+    <h3>Projetos</h3>
+    {% for project in projects %}
+      <a class="project-link" href="{{ url_for('project_view', project_id=project.id) }}">{{ project.name }}</a>
+    {% else %}
+      <p>Nenhum projeto ainda.</p>
+    {% endfor %}
+  </aside>
+
+  <section class="content">
+    <h2>Olá, {{ user.name }}</h2>
+    <p>Crie e acompanhe projetos com total visibilidade.</p>
+
+    <article class="card">
+      <h3>Novo projeto</h3>
+      <form method="post" action="{{ url_for('new_project') }}" class="form-grid two-cols">
+        <label>Nome <input name="name" required /></label>
+        <label>Descrição <input name="description" /></label>
+        <label>Início <input type="date" name="start_date" /></label>
+        <label>Prazo final <input type="date" name="due_date" /></label>
+        <label class="full">Membros (e-mails separados por vírgula)
+          <input name="members" placeholder="alice@empresa.com, bob@empresa.com" />
+        </label>
+        <button type="submit">Criar projeto</button>
+      </form>
+    </article>
+  </section>
+</div>
+{% endblock %}
