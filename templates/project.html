@@ -1,0 +1,155 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="layout">
+  <aside class="sidebar">
+    <h3>{{ project.name }}</h3>
+    <p>{{ project.description }}</p>
+    <h4>Membros</h4>
+    <ul>
+      {% for member in members %}<li>{{ member.name }} ({{ member.email }})</li>{% endfor %}
+    </ul>
+  </aside>
+
+  <section class="content">
+    <div class="tabs">
+      <button class="tab active" data-tab="kanban">Kanban</button>
+      <button class="tab" data-tab="lista">Lista</button>
+      <button class="tab" data-tab="timeline">Cronograma</button>
+      <button class="tab" data-tab="dashboard">Dashboard</button>
+    </div>
+
+    <article class="card">
+      <h3>Nova tarefa</h3>
+      <form method="post" action="{{ url_for('create_task', project_id=project.id) }}" class="form-grid two-cols">
+        <label>Título <input name="title" required /></label>
+        <label>Prioridade
+          <select name="priority"><option>Baixa</option><option selected>Média</option><option>Alta</option></select>
+        </label>
+        <label>Responsáveis (nomes/e-mails) <input name="assignees" /></label>
+        <label>Tags (separadas por vírgula) <input name="tags" /></label>
+        <label>Início <input type="date" name="start_date" /></label>
+        <label>Fim <input type="date" name="end_date" /></label>
+        <label>Vencimento <input type="date" name="due_date" /></label>
+        <label class="full">Descrição <textarea name="description"></textarea></label>
+        <button type="submit">Salvar tarefa</button>
+      </form>
+    </article>
+
+    <section id="kanban" class="tab-content active">
+      <div class="kanban">
+        <div class="column" data-status="A fazer"><h4>A fazer</h4><div class="dropzone"></div></div>
+        <div class="column" data-status="Em progresso"><h4>Em progresso</h4><div class="dropzone"></div></div>
+        <div class="column" data-status="Concluído"><h4>Concluído</h4><div class="dropzone"></div></div>
+      </div>
+    </section>
+
+    <section id="lista" class="tab-content">
+      <table>
+        <thead><tr><th>Título</th><th>Responsável</th><th>Prioridade</th><th>Status</th><th>Prazo</th></tr></thead>
+        <tbody id="list-body"></tbody>
+      </table>
+    </section>
+
+    <section id="timeline" class="tab-content">
+      <div id="timeline-bars"></div>
+    </section>
+
+    <section id="dashboard" class="tab-content">
+      <canvas id="statusChart"></canvas>
+    </section>
+  </section>
+</div>
+
+<script>
+const projectId = {{ project.id }};
+const tabs = document.querySelectorAll('.tab');
+const tabContents = document.querySelectorAll('.tab-content');
+let chart;
+
+tabs.forEach(btn => btn.addEventListener('click', () => {
+  tabs.forEach(t => t.classList.remove('active'));
+  tabContents.forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById(btn.dataset.tab).classList.add('active');
+}));
+
+async function fetchTasks() {
+  const res = await fetch(`/api/projects/${projectId}/tasks`);
+  return await res.json();
+}
+
+function taskCard(task) {
+  const div = document.createElement('div');
+  div.className = 'task-card';
+  div.draggable = true;
+  div.dataset.id = task.id;
+  div.innerHTML = `<strong>${task.title}</strong><p>${task.assignees || 'Sem responsável'}</p><small>${task.due_date || 'Sem prazo'} • ${task.priority}</small>`;
+  div.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', task.id));
+  return div;
+}
+
+async function setStatus(taskId, status) {
+  await fetch(`/api/tasks/${taskId}/status`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({status})
+  });
+}
+
+function renderList(tasks){
+  const tbody = document.getElementById('list-body');
+  tbody.innerHTML = '';
+  tasks.forEach(t => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${t.title}</td><td>${t.assignees || '-'}</td><td>${t.priority}</td><td>${t.status}</td><td>${t.due_date || '-'}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+function renderTimeline(tasks){
+  const root = document.getElementById('timeline-bars');
+  root.innerHTML = '';
+  tasks.filter(t => t.start_date && t.end_date).forEach(t => {
+    const bar = document.createElement('div');
+    bar.className = 'timeline-bar';
+    bar.innerHTML = `<span>${t.title}</span><small>${t.start_date} → ${t.end_date}</small>`;
+    root.appendChild(bar);
+  });
+}
+
+function renderChart(tasks){
+  const counts = {'A fazer': 0, 'Em progresso': 0, 'Concluído': 0};
+  tasks.forEach(t => counts[t.status] = (counts[t.status] || 0) + 1);
+  const ctx = document.getElementById('statusChart');
+  if (chart) chart.destroy();
+  chart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {labels: Object.keys(counts), datasets: [{data: Object.values(counts), backgroundColor: ['#b2b2b2', '#2560a6', '#b5b5b5']}]}
+  });
+}
+
+async function render(){
+  const tasks = await fetchTasks();
+  document.querySelectorAll('.dropzone').forEach(z => z.innerHTML = '');
+  tasks.forEach(t => {
+    const col = document.querySelector(`.column[data-status="${t.status}"] .dropzone`);
+    if (col) col.appendChild(taskCard(t));
+  });
+  renderList(tasks);
+  renderTimeline(tasks);
+  renderChart(tasks);
+}
+
+document.querySelectorAll('.column').forEach(col => {
+  col.addEventListener('dragover', e => e.preventDefault());
+  col.addEventListener('drop', async e => {
+    e.preventDefault();
+    const taskId = e.dataTransfer.getData('text/plain');
+    await setStatus(taskId, col.dataset.status);
+    await render();
+  });
+});
+
+render();
+</script>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="auth-card">
+  <h2>Criar conta</h2>
+  <form method="post" class="form-grid">
+    <label>Nome <input type="text" name="name" required /></label>
+    <label>E-mail <input type="email" name="email" required /></label>
+    <label>Senha <input type="password" name="password" required /></label>
+    <button type="submit">Cadastrar</button>
+  </form>
+  <p>Já possui conta? <a href="{{ url_for('login') }}">Login</a></p>
+</section>
+{% endblock %}
